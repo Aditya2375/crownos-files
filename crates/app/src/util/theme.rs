@@ -13,14 +13,6 @@ pub fn tint(
     bind(move |runtime: &mut Runtime| theme.with(runtime, &pick))
 }
 
-/// `color` with its translucency, `1 - alpha`, multiplied by `factor`.
-pub fn with_translucency_factor(color: Color, factor: f32) -> Color {
-    Color {
-        a: 1.0 - (1.0 - color.a) * factor,
-        ..color
-    }
-}
-
 /// The wash behind a hovered tile, row or crumb.
 pub fn hover_wash(theme: &Theme) -> Color {
     theme.surface.hover

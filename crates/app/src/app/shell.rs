@@ -1,8 +1,9 @@
 use crownui::{
     kit::{
-        INTER_FAMILY, sidebar_with_header, title_bar_spacer, toast_host, use_theme, window_controls,
+        FRAME_GLASS, INTER_FAMILY, frame_glass_color, sidebar_with_header, title_bar_spacer,
+        toast_host, use_theme, window_controls,
     },
-    prelude::{Curve, Cx, Listeners, Styled, View, hstack, vstack, zstack},
+    prelude::{Cx, Listeners, Styled, View, hstack, vstack, zstack},
 };
 
 use crate::{
@@ -19,7 +20,7 @@ use crate::{
         unlock::follow_unlock_dismissal,
     },
     state::Store,
-    util::theme::{tint, with_translucency_factor},
+    util::theme::tint,
     views::{
         conflict_dialog::conflict_dialog,
         delete_dialog::delete_dialog,
@@ -35,12 +36,6 @@ use crate::{
         toolbar::toolbar,
     },
 };
-
-/// The kit's palette cross-fade, so the window backdrop changes with the cards.
-const THEME_FADE_MILLIS: u64 = 240;
-/// How much of the surface's translucency the backdrop behind the sidebar and
-/// toolbar keeps; the content card paints the surface as it is.
-const CHROME_TRANSLUCENCY: f32 = 0.5;
 
 /// Everything the window draws over `store`; starts no worker, so tests can
 /// drive it with a store filled from fixtures.
@@ -68,24 +63,17 @@ pub fn shell(cx: &mut Cx, store: Store) -> impl View + use<> {
     .min_h(0.0);
     let title_bar = hstack((title_bar_spacer(), window_controls())).shrink(0.0);
     let inspector = vstack((title_bar, vstack(details(store)).flex_1().min_h(0.0)))
-        .w(SIDEBAR_WIDTH)
+        .w(SIDEBAR_WIDTH + LAYOUT_PADDING)
         .shrink(0.0)
-        .my(LAYOUT_PADDING)
-        .mr(LAYOUT_PADDING)
-        .bg(tint(theme, |theme| theme.sidebar.bg));
-    let backdrop = vstack(())
-        .w_full()
-        .h_full()
-        .bg(tint(theme, |theme| {
-            with_translucency_factor(theme.surface.bg, CHROME_TRANSLUCENCY)
-        }))
-        .transition(Curve::ease_in_out(THEME_FADE_MILLIS));
+        .py(LAYOUT_PADDING)
+        .pr(LAYOUT_PADDING)
+        .material(FRAME_GLASS)
+        .bg(frame_glass_color(cx));
     let layout = sidebar_with_header(sidebar(cx, store), toolbar(cx, store), content)
         .flex_1()
         .min_w(0.0);
     let window = hstack((layout, inspector)).w_full().h_full();
     zstack((
-        backdrop,
         toast_host(window).w_full().h_full(),
         file_menu(store),
         conflict_dialog(store),
