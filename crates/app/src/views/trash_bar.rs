@@ -34,6 +34,7 @@ pub fn trash_bar(cx: &mut Cx, store: Store) -> impl View + use<> {
                 .text_color(tint(theme, |theme| theme.text.muted)),
             spacer(),
             button("Restore")
+                .self_center()
                 .variant(ButtonVariant::Secondary)
                 .control_size(ButtonSize::Small)
                 .disabled(bind(move |runtime: &mut Runtime| {
@@ -44,6 +45,7 @@ pub fn trash_bar(cx: &mut Cx, store: Store) -> impl View + use<> {
                 }))
                 .on_click(move |cx, _| restore_selection(cx, store)),
             button("Empty Trash")
+                .self_center()
                 .variant(ButtonVariant::Destructive)
                 .control_size(ButtonSize::Small)
                 .disabled(bind(move |runtime: &mut Runtime| {

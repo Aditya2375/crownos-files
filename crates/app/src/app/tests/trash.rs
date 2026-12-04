@@ -137,3 +137,21 @@ fn recents_is_listed_by_a_task_too() {
     );
     assert!(window.app.exists(role(Role::Button).name("Recents")));
 }
+
+#[test]
+fn the_trash_bar_centers_its_buttons_vertically() {
+    let mut window = window();
+    show_trash(&mut window);
+    let label = window.app.find(text(
+        "Items in the Trash are deleted for good when it is emptied",
+    ));
+    let bar_center_y = label.bounds.center().y;
+    for name in ["Restore", "Empty Trash"] {
+        let button = window.app.find(role(Role::Button).name(name));
+        let button_center_y = button.bounds.center().y;
+        assert!(
+            (button_center_y - bar_center_y).abs() < 0.5,
+            "{name} is centered at y={button_center_y}, the bar at y={bar_center_y}"
+        );
+    }
+}
