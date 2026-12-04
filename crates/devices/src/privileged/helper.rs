@@ -22,6 +22,7 @@ use crate::{
         request::{PrivilegedRequest, RestoredItem},
         validate::{ValidRequest, validate},
     },
+    tags::{TagError, add_tag, remove_tag},
 };
 
 pub const HELPER_PATH: &str = "/usr/lib/crownos-files/crownos-files-helper";
@@ -158,6 +159,30 @@ fn perform(
             }
             paths
         }
+        PrivilegedRequest::Tag { paths, tag, add } => {
+            for path in &paths {
+                let result = match add {
+                    true => add_tag(path, &tag),
+                    false => remove_tag(path, &tag),
+                };
+                result.map_err(|error| {
+                    let message = error.to_string();
+                    match error {
+                        TagError::Io { path, source } => HelperFailure {
+                            path,
+                            errno: source.raw_os_error(),
+                            message,
+                        },
+                        TagError::Unsupported(path) => HelperFailure {
+                            path,
+                            errno: None,
+                            message,
+                        },
+                    }
+                })?;
+            }
+            paths
+        }
     };
     Ok(HelperOutcome::Completed { paths })
 }
@@ -270,7 +295,7 @@ mod tests {
     use rustix::process::{getgid, getuid};
 
     use super::*;
-    use crate::privileged::frame::read_frame;
+    use crate::{privileged::frame::read_frame, tags::read_tags};
 
     fn run(request: PrivilegedRequest) -> (bool, Vec<HelperFrame>) {
         let mut output = Vec::new();
@@ -339,6 +364,31 @@ mod tests {
             std::fs::read(root.join("home/note (2).txt")).unwrap(),
             b"older"
         );
+    }
+
+    #[test]
+    fn tags_and_untags_an_entry() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        std::fs::write(root.join("note.txt"), b"x").unwrap();
+        let file = root.join("note.txt");
+
+        let (completed, frames) = run(PrivilegedRequest::Tag {
+            paths: vec![file.clone()],
+            tag: "Final".into(),
+            add: true,
+        });
+        assert!(completed);
+        assert_eq!(completed_paths(&frames), [file.clone()]);
+        assert_eq!(read_tags(&file).unwrap(), vec![compact_str::CompactString::from("Final")]);
+
+        let (completed, _) = run(PrivilegedRequest::Tag {
+            paths: vec![file.clone()],
+            tag: "Final".into(),
+            add: false,
+        });
+        assert!(completed);
+        assert!(read_tags(&file).unwrap().is_empty());
     }
 
     #[test]

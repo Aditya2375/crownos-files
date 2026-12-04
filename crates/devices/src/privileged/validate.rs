@@ -86,6 +86,14 @@ pub fn validate(request: PrivilegedRequest) -> Result<ValidRequest, ValidationEr
                     .collect::<Result<_, ValidationError>>()?,
             }
         }
+        PrivilegedRequest::Tag { paths, tag, add } => {
+            validate_name(OsStr::new(&tag))?;
+            PrivilegedRequest::Tag {
+                paths: entries(&paths)?,
+                tag,
+                add,
+            }
+        }
         PrivilegedRequest::Chmod { paths, mode } => {
             non_empty(&paths)?;
             PrivilegedRequest::Chmod {
