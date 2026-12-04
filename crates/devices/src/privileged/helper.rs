@@ -19,7 +19,7 @@ use crate::{
     },
     privileged::{
         frame::{HelperFailure, HelperFrame, HelperOutcome, HelperReport, write_frame},
-        request::PrivilegedRequest,
+        request::{PrivilegedRequest, RestoredItem},
         validate::{ValidRequest, validate},
     },
 };
@@ -127,6 +127,30 @@ fn perform(
                 &path,
                 path.with_file_name(new_name),
             )?]
+        }
+        PrivilegedRequest::Restore { items } => {
+            let mut restored = Vec::new();
+            for item in items {
+                let RestoredItem {
+                    trashed,
+                    info,
+                    original,
+                } = item;
+                let parent = original.parent().expect("a validated original");
+                fs::create_dir_all(parent).at(parent)?;
+                let directory = trashed.is_dir();
+                let name = original.file_name().expect("a validated original");
+                let restored_to = unique_name(
+                    parent,
+                    name,
+                    if directory { Claim::Dir } else { Claim::File },
+                )
+                .at(parent)?;
+                fs::rename(&trashed, &restored_to).at(&trashed)?;
+                let _ = fs::remove_file(&info);
+                restored.push(restored_to);
+            }
+            restored
         }
         PrivilegedRequest::Chmod { paths, mode } => {
             for path in &paths {
@@ -267,6 +291,54 @@ mod tests {
             Some(HelperFrame::Finished(Ok(HelperOutcome::Completed { paths }))) => paths,
             other => panic!("not completed: {other:?}"),
         }
+    }
+
+    #[test]
+    fn restores_a_trashed_entry_and_removes_its_info_file() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        std::fs::create_dir_all(root.join("trash/files")).unwrap();
+        std::fs::create_dir_all(root.join("trash/info")).unwrap();
+        std::fs::create_dir(root.join("home")).unwrap();
+        std::fs::write(root.join("trash/files/note.txt"), b"hello").unwrap();
+        std::fs::write(
+            root.join("trash/info/note.txt.trashinfo"),
+            b"[Trash Info]\n",
+        )
+        .unwrap();
+
+        let (completed, frames) = run(PrivilegedRequest::Restore {
+            items: vec![RestoredItem {
+                trashed: root.join("trash/files/note.txt"),
+                info: root.join("trash/info/note.txt.trashinfo"),
+                original: root.join("home/note.txt"),
+            }],
+        });
+        assert!(completed);
+        assert_eq!(completed_paths(&frames), [root.join("home/note.txt")]);
+        assert_eq!(std::fs::read(root.join("home/note.txt")).unwrap(), b"hello");
+        assert!(!root.join("trash/files/note.txt").exists());
+        assert!(!root.join("trash/info/note.txt.trashinfo").exists());
+
+        // Restoring again with the name back in place keeps both.
+        std::fs::write(root.join("trash/files/note.txt"), b"older").unwrap();
+        std::fs::write(
+            root.join("trash/info/note.txt.trashinfo"),
+            b"[Trash Info]\n",
+        )
+        .unwrap();
+        let (_, frames) = run(PrivilegedRequest::Restore {
+            items: vec![RestoredItem {
+                trashed: root.join("trash/files/note.txt"),
+                info: root.join("trash/info/note.txt.trashinfo"),
+                original: root.join("home/note.txt"),
+            }],
+        });
+        assert_eq!(completed_paths(&frames), [root.join("home/note (2).txt")]);
+        assert_eq!(
+            std::fs::read(root.join("home/note (2).txt")).unwrap(),
+            b"older"
+        );
     }
 
     #[test]
