@@ -3,7 +3,7 @@
 
 use crownconfig::ViewMode;
 use crownui::{
-    kit::{TEXT_SIZE, use_theme},
+    kit::{SwipeDirection, TEXT_SIZE, swipe_navigation, use_theme},
     prelude::{
         Cx, Listeners, Point, Role, Runtime, Semantic, Styled, View, bind, show, text, vstack,
         zstack,
@@ -13,6 +13,7 @@ use crownui::{
 use crate::{
     app::{
         drag_drop::{drag_over_folder, drop_on_folder, start_entry_drag},
+        navigation::{go_back, go_forward},
         selection::clear,
     },
     model::folder::Stage,
@@ -103,13 +104,22 @@ pub fn file_area(cx: &mut Cx, store: Store) -> impl View + use<> {
         let dir = store.dir(cx);
         drop_on_folder(cx, store, &dir, event);
     });
-    vstack((
-        trash_bar(cx, store),
+    // A two-finger swipe over the files goes back or forward, like a browser's.
+    let swipeable = swipe_navigation(
         focus_slot(area, store.file_area).flex_1().min_h(0.0),
-    ))
+        bind(move |runtime: &mut Runtime| store.navigation.get(runtime).can_go_back),
+        bind(move |runtime: &mut Runtime| store.navigation.get(runtime).can_go_forward),
+        move |cx, direction| match direction {
+            SwipeDirection::Back => go_back(cx, store),
+            SwipeDirection::Forward => go_forward(cx, store),
+        },
+    )
     .flex_1()
-    .min_w(0.0)
-    .min_h(0.0)
+    .min_h(0.0);
+    vstack((trash_bar(cx, store), swipeable))
+        .flex_1()
+        .min_w(0.0)
+        .min_h(0.0)
 }
 
 fn empty_message(runtime: &mut Runtime, store: Store) -> String {

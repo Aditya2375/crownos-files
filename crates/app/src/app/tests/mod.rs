@@ -7,6 +7,7 @@ mod opening;
 mod properties;
 mod send_to;
 mod storage;
+mod swipe;
 mod tags;
 mod thumbnails;
 mod trash;
