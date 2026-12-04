@@ -18,7 +18,9 @@ use crate::{
         traverse::walk, unique_name,
     },
     privileged::{
-        frame::{HelperFailure, HelperFrame, HelperOutcome, HelperReport, write_frame},
+        frame::{
+            HelperFailure, HelperFrame, HelperOutcome, HelperReport, ListedEntry, write_frame,
+        },
         request::PrivilegedRequest,
         restore::restore,
         validate::{ValidRequest, validate},
@@ -82,7 +84,10 @@ pub fn serve(
     let result = validate(request)
         .map_err(HelperFailure::from)
         .and_then(|valid| perform(valid, caller, cancel, output));
-    let completed = matches!(result, Ok(HelperOutcome::Completed { .. }));
+    let completed = matches!(
+        result,
+        Ok(HelperOutcome::Completed { .. } | HelperOutcome::Listed { .. })
+    );
     write_frame(output, &HelperFrame::Finished(result))?;
     Ok(completed)
 }
@@ -93,7 +98,11 @@ fn perform(
     cancel: &CancellationToken,
     output: &mut impl Write,
 ) -> Result<HelperOutcome, HelperFailure> {
+    if let PrivilegedRequest::List { dir } = valid.request() {
+        return list(dir).map(|entries| HelperOutcome::Listed { entries });
+    }
     let paths = match valid.into_inner() {
+        PrivilegedRequest::List { .. } => unreachable!("a listing returns above"),
         PrivilegedRequest::Copy {
             sources,
             destination,
@@ -148,6 +157,38 @@ fn perform(
         }
     };
     Ok(HelperOutcome::Completed { paths })
+}
+
+/// The entries of `dir`: names, kinds, sizes and mtimes, as the read-only
+/// listing shows them.
+fn list(dir: &Path) -> Result<Vec<ListedEntry>, HelperFailure> {
+    let mut entries = Vec::new();
+    for entry in fs::read_dir(dir).map_err(|error| at(dir, error))? {
+        let entry = entry.map_err(|error| at(dir, error))?;
+        let metadata = entry.metadata().map_err(|error| at(&entry.path(), error))?;
+        entries.push(ListedEntry {
+            name: entry.file_name(),
+            is_dir: metadata.is_dir(),
+            is_symlink: metadata.is_symlink(),
+            size: metadata.len(),
+            modified: metadata
+                .modified()
+                .ok()
+                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|since| since.as_secs() as i64),
+        });
+    }
+    entries.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(entries)
+}
+
+/// An I/O failure as a frame.
+fn at(path: &Path, source: io::Error) -> HelperFailure {
+    HelperFailure {
+        path: path.to_path_buf(),
+        errno: source.raw_os_error(),
+        message: source.to_string(),
+    }
 }
 
 /// Runs a copy, move or delete job on this thread's behalf, relaying its
@@ -334,6 +375,27 @@ mod tests {
             std::fs::read(root.join("home/note (2).txt")).unwrap(),
             b"older"
         );
+    }
+
+    #[test]
+    fn lists_a_folder_the_caller_cannot_read() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        std::fs::create_dir(root.join("inner")).unwrap();
+        std::fs::write(root.join("note.txt"), b"hello").unwrap();
+
+        let (completed, frames) = run(PrivilegedRequest::List { dir: root.clone() });
+        assert!(completed);
+        let Some(HelperFrame::Finished(Ok(HelperOutcome::Listed { entries }))) = frames.last()
+        else {
+            panic!("not listed: {frames:?}");
+        };
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].name, "inner");
+        assert!(entries[0].is_dir);
+        assert_eq!(entries[1].name, "note.txt");
+        assert_eq!(entries[1].size, 5);
+        assert!(!entries[1].is_dir);
     }
 
     #[test]
