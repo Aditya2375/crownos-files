@@ -60,6 +60,11 @@ impl Searching {
         }
     }
 
+    /// The folder the results look under, while they are showing.
+    pub fn scope(self, runtime: &Runtime) -> Option<Arc<Path>> {
+        self.scope.with(runtime, Clone::clone)
+    }
+
     fn stop(self, runtime: &mut Runtime) {
         if let Some((_, cancel)) = self.walk.update(runtime, Option::take) {
             cancel.cancel();
