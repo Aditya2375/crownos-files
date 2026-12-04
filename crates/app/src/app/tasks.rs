@@ -24,7 +24,7 @@ use crate::{
         properties::{FileFacts, adopt_facts, adopt_folder_size, inspect, measure_folder},
         search::{Found, SearchRequest, finish_search, run_search},
         storage::DiskSpace,
-        tagging::{TagChange, adopt_tags, change_tags, read_entry_tags},
+        tagging::{TagChange, TagFailure, adopt_tags, change_tags, read_entry_tags},
         virtual_folder::{VirtualFolder, VirtualListing, apply_listing, reload_virtual},
     },
     jobs::{JobError, Reversible, create_folder, rename},
@@ -98,7 +98,7 @@ pub enum TaskDone {
     Tagged {
         dir: Arc<Path>,
         tags: Vec<(CompactString, Tags)>,
-        failure: Option<String>,
+        failure: Option<TagFailure>,
     },
     Inspected(PathBuf, FileFacts),
     FolderMeasured(PathBuf, u64),
@@ -270,7 +270,20 @@ pub fn finish_tasks(cx: &mut Cx, store: Store, burst: Vec<TaskDone>) {
             TaskDone::Tagged { dir, tags, failure } => {
                 adopt_tags(cx, store, &dir, None, tags);
                 if let Some(failure) = failure {
-                    store.toasts.show(cx, failure);
+                    if failure.permission_denied {
+                        offer_request(
+                            cx,
+                            store,
+                            PrivilegedRequest::Tag {
+                                paths: failure.paths,
+                                tag: failure.tag.to_string(),
+                                add: failure.change == TagChange::Add,
+                            },
+                            failure.message,
+                        );
+                    } else {
+                        store.toasts.show(cx, failure.message);
+                    }
                 }
             }
             TaskDone::Inspected(path, facts) => adopt_facts(cx, store, &path, facts),
