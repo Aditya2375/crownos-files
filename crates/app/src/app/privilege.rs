@@ -10,7 +10,7 @@ use crate::{
     jobs::{ConflictPolicy, Job, Transfer},
     state::Store,
 };
-use crownos_files_devices::privileged::PrivilegedRequest;
+use crownos_files_devices::privileged::{PrivilegedRequest, RestoredItem};
 
 /// The callout's message and what "Authenticate" runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,6 +44,17 @@ pub fn privileged_requests(job: &Job) -> Vec<PrivilegedRequest> {
         Job::Delete(paths) | Job::Trash(paths) => vec![PrivilegedRequest::Delete {
             paths: paths.clone(),
         }],
+        Job::Restore(items) if !items.is_empty() => {
+            let items = items
+                .iter()
+                .map(|item| RestoredItem {
+                    trashed: item.file_path(),
+                    info: item.info_path(),
+                    original: item.info.original.clone(),
+                })
+                .collect();
+            vec![PrivilegedRequest::Restore { items }]
+        }
         Job::Restore(_) | Job::DeleteFromTrash(_) | Job::EmptyTrash => Vec::new(),
     }
 }
@@ -109,6 +120,7 @@ fn request_items(request: &PrivilegedRequest) -> usize {
             sources.len()
         }
         PrivilegedRequest::Delete { paths } => paths.len(),
+        PrivilegedRequest::Restore { items } => items.len(),
         _ => 0,
     }
 }
