@@ -5,6 +5,7 @@
 use std::{
     collections::VecDeque,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 use crownui::prelude::{Cx, Runtime, Signal, Store as Cell};
@@ -13,6 +14,7 @@ use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use crate::{
     app::{
         conflicts::{ask, forget_job},
+        listing::adopt_elevated_listing,
         privilege::offer_privileges,
         virtual_folder::reload_virtual,
     },
@@ -20,7 +22,10 @@ use crate::{
     state::Store,
     util::hash::FastHashMap,
 };
-use crownos_files_devices::privileged::{PrivilegedClient, PrivilegedJob, PrivilegedRequest};
+use crownos_files_devices::privileged::{
+    ListedEntry, PrivilegeError, PrivilegedClient, PrivilegedJob, PrivilegedRequest,
+};
+use tokio_util::sync::CancellationToken;
 
 const EVENT_CAPACITY: usize = 64;
 
@@ -36,6 +41,12 @@ pub enum JobUpdate {
     /// The id of the job submitted next; it precedes every event of that job.
     Submitted(JobId),
     Event(JobEvent),
+    /// The entries the helper listed in `dir`, after an "Authenticate" on an
+    /// unreadable folder; the window adopts them read-only.
+    ElevatedListed {
+        dir: Arc<Path>,
+        result: Result<Vec<ListedEntry>, String>,
+    },
 }
 
 /// Why a job runs, which decides what its end does.
@@ -132,10 +143,15 @@ pub async fn run_jobs(
                 let submitted = match command {
                     Some(JobCommand::Submit { job, priority }) => Some(scheduler.submit(job, priority)),
                     Some(JobCommand::Elevate(request)) => {
-                        let job = helper.submit(request, events.clone());
-                        let id = job.id;
-                        elevated.push(job);
-                        Some(id)
+                        if let PrivilegedRequest::List { dir } = &request {
+                            list_elevated(&updates, &helper, dir.clone());
+                            None
+                        } else {
+                            let job = helper.submit(request, events.clone());
+                            let id = job.id;
+                            elevated.push(job);
+                            Some(id)
+                        }
                     }
                     Some(JobCommand::Cancel(id)) => {
                         scheduler.cancel(id);
@@ -158,6 +174,31 @@ pub async fn run_jobs(
             }
         }
     }
+}
+
+/// Lists an unreadable folder through the helper; the window adopts the
+/// entries read-only. A dismissed polkit dialog is not an error.
+fn list_elevated(updates: &UnboundedSender<JobUpdate>, helper: &PrivilegedClient, dir: PathBuf) {
+    let updates = updates.clone();
+    let helper = helper.clone();
+    tokio::spawn(async move {
+        let dir: Arc<Path> = dir.into();
+        let request = PrivilegedRequest::List {
+            dir: dir.to_path_buf(),
+        };
+        let result = match helper.start(&request, &CancellationToken::new()).await {
+            Ok(session) => session.finish_listing().await,
+            Err(error) => Err(error),
+        };
+        let result = match result {
+            Ok(entries) => Some(Ok(entries)),
+            Err(PrivilegeError::Cancelled) => None,
+            Err(error) => Some(Err(error.to_string())),
+        };
+        if let Some(result) = result {
+            let _ = updates.send(JobUpdate::ElevatedListed { dir, result });
+        }
+    });
 }
 
 /// How many top-level items `job` works on, as its toasts count them.
@@ -213,6 +254,11 @@ pub fn submit_elevated(
     kind: Option<JobKind>,
     items: usize,
 ) {
+    // A listing is not a job: it reports its entries straight to the window.
+    if matches!(request, PrivilegedRequest::List { .. }) {
+        store.jobs.send(runtime, JobCommand::Elevate(request));
+        return;
+    }
     let record = Record {
         kind: kind.unwrap_or(JobKind::Copy),
         instant: kind.is_none().then(|| instant_message(&request)),
@@ -267,6 +313,10 @@ pub fn finish_jobs(cx: &mut Cx, store: Store, updates: Vec<JobUpdate>) {
                 }
             }
             JobUpdate::Event(event) => apply_event(cx, store, event),
+            JobUpdate::ElevatedListed { dir, result } => match result {
+                Ok(entries) => adopt_elevated_listing(cx, store, dir, entries),
+                Err(message) => store.toasts.show(cx, message),
+            },
         }
     }
     publish_rows(cx, store);

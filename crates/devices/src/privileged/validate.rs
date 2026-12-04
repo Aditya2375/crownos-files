@@ -86,6 +86,7 @@ pub fn validate(request: PrivilegedRequest) -> Result<ValidRequest, ValidationEr
                     .collect::<Result<_, ValidationError>>()?,
             }
         }
+        PrivilegedRequest::List { dir } => PrivilegedRequest::List { dir: folder(&dir)? },
         PrivilegedRequest::Tag { paths, tag, add } => {
             validate_name(OsStr::new(&tag))?;
             PrivilegedRequest::Tag {

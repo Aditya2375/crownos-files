@@ -1,7 +1,7 @@
 //! A job failed for lack of permission: the window offers to run it again
 //! through the pkexec helper, which asks for the password first.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crownui::prelude::{Cx, Runtime};
 
@@ -101,6 +101,18 @@ pub fn offer_privileges(cx: &mut Cx, store: Store, job: Job, error: String) {
     store
         .elevation
         .set(cx, Some(ElevationPrompt { message, requests }));
+}
+
+/// Offers to open an unreadable folder as administrator; the helper lists it
+/// read-only once the user authenticates.
+pub fn offer_elevated_listing(runtime: &mut Runtime, store: Store, dir: &Path) {
+    let prompt = ElevationPrompt {
+        message: "Open the folder as administrator?".to_string(),
+        requests: vec![PrivilegedRequest::List {
+            dir: dir.to_path_buf(),
+        }],
+    };
+    store.elevation.set(runtime, Some(prompt));
 }
 
 /// Shows the "Authenticate" callout for an instant `request` (rename, new folder) that was
