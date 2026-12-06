@@ -18,7 +18,7 @@ use compact_str::CompactString;
 
 use crate::{
     app::{
-        listing::{AfterChange, apply_ops, reorder},
+        listing::{AfterChange, apply_ops, reorder, resolve_after_change},
         navigation::{QueryOnEnter, open_dir, show_dir},
         tasks::{Task, TaskDone},
         virtual_folder::{VirtualFolder, absolute_entry, entry_at},
@@ -261,7 +261,13 @@ pub fn submit_query(cx: &mut Cx, store: Store) {
         return;
     }
     let home = store.places.with(cx, |places| places.home.clone());
-    let cwd = store.dir(cx);
+    // While live search is active `store.dir` is the virtual results folder;
+    // a relative path belongs to the folder the search started in.
+    let cwd = store
+        .searching
+        .scope
+        .with(cx, |scope| scope.clone())
+        .unwrap_or_else(|| store.dir(cx));
     let path = resolve_typed_path(&query, home.as_deref(), &cwd);
     if path.is_dir() {
         store.query.set(cx, String::new());
@@ -271,12 +277,20 @@ pub fn submit_query(cx: &mut Cx, store: Store) {
         && let (Some(parent), Some(name)) = (path.parent(), path.file_name())
     {
         store.query.set(cx, String::new());
+        // Hidden entries are not listed when the setting is off; a selection
+        // that can never resolve would fire on an unrelated later change.
+        let hidden = name.to_string_lossy().starts_with('.');
+        if !hidden || store.show_hidden.get(cx) {
+            store.after_change.update(cx, |slot| {
+                *slot = Some(AfterChange::Select(CompactString::from(
+                    name.to_string_lossy().as_ref(),
+                )));
+            });
+        }
+        // Store the selection before opening, so `open_dir`'s own resolve
+        // consumes it even when the parent needs no reload.
         open_dir(cx, store, parent.into());
-        store.after_change.update(cx, |slot| {
-            *slot = Some(AfterChange::Select(CompactString::from(
-                name.to_string_lossy().as_ref(),
-            )));
-        });
+        resolve_after_change(cx, store);
         store.file_area.focus(cx);
     } else {
         store

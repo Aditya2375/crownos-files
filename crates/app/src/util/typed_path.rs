@@ -37,24 +37,26 @@ mod tests {
 
     #[test]
     fn tilde_expands_to_the_home_folder() {
-        let home = Path::new("/home/aditya");
-        let cwd = Path::new("/home/aditya/Documents");
+        // Roots that must not exist on any host: `resolve_typed_path`
+        // canonicalizes what exists, which would change these assertions.
+        let home = Path::new("/nonexistent-crownui-test/home/aditya");
+        let cwd = Path::new("/nonexistent-crownui-test/home/aditya/Documents");
         assert_eq!(
             resolve_typed_path("~/Downloads", Some(home), cwd),
-            PathBuf::from("/home/aditya/Downloads")
+            PathBuf::from("/nonexistent-crownui-test/home/aditya/Downloads")
         );
         assert_eq!(
             resolve_typed_path("~", Some(home), cwd),
-            PathBuf::from("/home/aditya")
+            PathBuf::from("/nonexistent-crownui-test/home/aditya")
         );
     }
 
     #[test]
     fn a_relative_path_resolves_against_the_current_folder() {
-        let cwd = Path::new("/home/aditya/Documents");
+        let cwd = Path::new("/nonexistent-crownui-test/home/aditya/Documents");
         assert_eq!(
             resolve_typed_path("../src", None, cwd),
-            PathBuf::from("/home/aditya/Documents/../src")
+            PathBuf::from("/nonexistent-crownui-test/home/aditya/Documents/../src")
         );
         assert_eq!(resolve_typed_path("/etc", None, cwd), PathBuf::from("/etc"));
     }
