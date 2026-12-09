@@ -106,7 +106,7 @@ fn crumb_path(runtime: &mut Runtime, store: Store, index: usize) -> Option<Arc<P
 }
 
 #[cfg(test)]
-pub fn segments_dbg(runtime: &mut Runtime, store: Store) -> Vec<String> {
+pub fn segment_labels(runtime: &mut Runtime, store: Store) -> Vec<String> {
     segments(runtime, store)
         .into_iter()
         .map(|segment| segment.label)

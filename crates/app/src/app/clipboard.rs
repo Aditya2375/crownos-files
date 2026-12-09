@@ -6,6 +6,7 @@ use crownui::prelude::Cx;
 use crate::{
     app::{
         file_jobs::{Purpose, TransferMode, submit, transfer},
+        read_only::refuse_changes,
         selection::selected_paths,
         virtual_folder::VirtualFolder,
     },
@@ -26,8 +27,7 @@ pub fn cut_selection(cx: &mut Cx, store: Store) {
 }
 
 fn offer(cx: &mut Cx, store: Store, action: ClipboardAction) {
-    if action == ClipboardAction::Cut && store.folder.with(cx, |folder| folder.read_only()) {
-        store.toasts.show(cx, "This folder is read-only");
+    if action == ClipboardAction::Cut && refuse_changes(cx, store, &[&store.dir(cx)]) {
         return;
     }
     let paths = selected_paths(cx, store);
@@ -44,6 +44,9 @@ pub fn paste(cx: &mut Cx, store: Store) {
         store
             .toasts
             .show(cx, format!("Files can't be pasted into {}", folder.label()));
+        return;
+    }
+    if refuse_changes(cx, store, &[&dir]) {
         return;
     }
     cx.read_clipboard(&FILE_MIME_TYPES, move |cx, data| {

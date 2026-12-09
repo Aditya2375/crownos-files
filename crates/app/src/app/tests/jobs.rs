@@ -535,7 +535,7 @@ fn an_unreadable_folder_opens_as_administrator_and_stays_read_only() {
     );
     assert!(window.app.exists(window.entry("secret.txt")));
     window.app.settle();
-    let segments = window.answer(|cx, store| crate::views::location_bar::segments_dbg(cx, store));
+    let segments = window.answer(|cx, store| crate::views::location_bar::segment_labels(cx, store));
     assert!(segments.iter().any(|label| label == "administrator"));
     window.click("secret.txt").key("Delete");
     assert!(window.job_commands().is_empty());

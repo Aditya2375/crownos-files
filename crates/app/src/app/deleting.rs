@@ -6,6 +6,7 @@ use crownui::prelude::{Cx, Runtime, Signal, Store as Cell};
 use crate::{
     app::{
         file_jobs::{Purpose, submit},
+        read_only::refuse_changes,
         selection::selected_paths,
         virtual_folder::{VirtualFolder, trashed_at},
     },
@@ -56,8 +57,7 @@ pub fn trash_selection(cx: &mut Cx, store: Store) {
         delete_selection(cx, store);
         return;
     }
-    if store.folder.with(cx, |folder| folder.read_only()) {
-        store.toasts.show(cx, "This folder is read-only");
+    if refuse_changes(cx, store, &[&store.dir(cx)]) {
         return;
     }
     let paths = selected_paths(cx, store);
@@ -66,8 +66,7 @@ pub fn trash_selection(cx: &mut Cx, store: Store) {
 
 /// Shift+Delete: deletes the selection without the trash.
 pub fn delete_selection(cx: &mut Cx, store: Store) {
-    if store.folder.with(cx, |folder| folder.read_only()) {
-        store.toasts.show(cx, "This folder is read-only");
+    if refuse_changes(cx, store, &[&store.dir(cx)]) {
         return;
     }
     let paths = selected_paths(cx, store);
