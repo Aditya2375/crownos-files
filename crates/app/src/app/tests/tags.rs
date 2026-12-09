@@ -158,7 +158,7 @@ fn the_tags_page_adds_a_tag_to_the_selection_then_removes_it() {
             cx,
             store,
             vec![TaskDone::Tagged {
-                dir: dir.clone().into(),
+                dir: dir.clone(),
                 tags: Vec::new(),
                 failure: Some(TagFailure {
                     paths: vec![dir.join("keynote.pdf")],
@@ -184,7 +184,7 @@ fn a_denied_tag_write_offers_to_authenticate() {
             cx,
             store,
             vec![TaskDone::Tagged {
-                dir: dir.clone().into(),
+                dir: dir.clone(),
                 tags: Vec::new(),
                 failure: Some(TagFailure {
                     paths: vec![photo.clone()],

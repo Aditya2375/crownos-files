@@ -6,6 +6,7 @@ use std::{
 
 use crate::{
     jobs::validate_name,
+    model::trash::{TRASH_FILES_DIR, TRASH_INFO_DIR, TRASH_INFO_SUFFIX},
     privileged::{
         error::ValidationError,
         request::{PrivilegedRequest, RestoredItem},
@@ -77,9 +78,10 @@ pub fn validate(request: PrivilegedRequest) -> Result<ValidRequest, ValidationEr
                 items: items
                     .iter()
                     .map(|item| {
+                        let (trashed, info) = trashed_entry(item)?;
                         Ok(RestoredItem {
-                            trashed: entry(&item.trashed)?,
-                            info: entry(&item.info)?,
+                            trashed,
+                            info,
                             original: original(&item.original)?,
                         })
                     })
@@ -127,6 +129,29 @@ fn non_empty_paths<'a>(
         return Err(ValidationError::Empty);
     }
     Ok(())
+}
+
+/// A trashed entry and its info file, laid out as the trash specification says:
+/// `<trash>/files/<name>` and `<trash>/info/<name>.trashinfo`. A restore cannot move or
+/// delete anything else.
+fn trashed_entry(item: &RestoredItem) -> Result<(PathBuf, PathBuf), ValidationError> {
+    let trashed = entry(&item.trashed)?;
+    let info = entry(&item.info)?;
+    let trash_folder = trashed
+        .parent()
+        .filter(|files| files.file_name() == Some(OsStr::new(TRASH_FILES_DIR)))
+        .and_then(Path::parent);
+    let expected_info = trash_folder
+        .zip(trashed.file_name())
+        .map(|(trash_folder, name)| {
+            let mut info_name = name.to_os_string();
+            info_name.push(TRASH_INFO_SUFFIX);
+            trash_folder.join(TRASH_INFO_DIR).join(info_name)
+        });
+    if expected_info.as_ref() != Some(&info) {
+        return Err(ValidationError::NotInTrash(trashed));
+    }
+    Ok((trashed, info))
 }
 
 /// Where a trashed entry goes back to: it does not exist yet (that is the
@@ -257,7 +282,18 @@ mod tests {
             Err(ValidationError::Forbidden(_))
         ));
 
-        // The original does not exist yet; its parent does not have to either.
+        // An info file that is not the entry's own is refused.
+        std::fs::write(root.join("trash/info/other.txt.trashinfo"), b"x").unwrap();
+        assert!(matches!(
+            validate(PrivilegedRequest::Restore {
+                items: vec![RestoredItem {
+                    info: root.join("trash/info/other.txt.trashinfo"),
+                    ..item(&root.join("home/note.txt"))
+                }],
+            }),
+            Err(ValidationError::NotInTrash(_))
+        ));
+
         // The original does not exist yet; its parent does not have to either.
         let original = root.join("home/later/note.txt");
         let valid = validate(PrivilegedRequest::Restore {

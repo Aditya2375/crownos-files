@@ -6,6 +6,7 @@ pub mod error;
 pub mod frame;
 pub mod helper;
 pub mod request;
+mod restore;
 pub mod validate;
 
 pub use client::{HelperSession, PrivilegedClient, PrivilegedJob};

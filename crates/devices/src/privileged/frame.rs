@@ -9,7 +9,7 @@ use std::{
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use tokio::io::{AsyncRead, AsyncReadExt};
 
-use crate::{jobs::JobError, privileged::error::ValidationError, util::path_bytes};
+use crate::{jobs::JobError, privileged::error::ValidationError, tags::TagError, util::path_bytes};
 
 /// Larger frames are refused: no request or reply needs this much.
 pub const MAX_FRAME_LEN: usize = 64 << 20;
@@ -70,6 +70,21 @@ impl From<JobError> for HelperFailure {
             path,
             errno,
             message: error.to_string(),
+        }
+    }
+}
+
+impl From<TagError> for HelperFailure {
+    fn from(error: TagError) -> Self {
+        let message = error.to_string();
+        let (path, errno) = match error {
+            TagError::Io { path, source } => (path, source.raw_os_error()),
+            TagError::Unsupported(path) => (path, None),
+        };
+        Self {
+            path,
+            errno,
+            message,
         }
     }
 }

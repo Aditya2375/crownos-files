@@ -19,10 +19,11 @@ use crate::{
     },
     privileged::{
         frame::{HelperFailure, HelperFrame, HelperOutcome, HelperReport, write_frame},
-        request::{PrivilegedRequest, RestoredItem},
+        request::PrivilegedRequest,
+        restore::restore,
         validate::{ValidRequest, validate},
     },
-    tags::{TagError, add_tag, remove_tag},
+    tags::{add_tag, remove_tag},
 };
 
 pub const HELPER_PATH: &str = "/usr/lib/crownos-files/crownos-files-helper";
@@ -129,30 +130,7 @@ fn perform(
                 path.with_file_name(new_name),
             )?]
         }
-        PrivilegedRequest::Restore { items } => {
-            let mut restored = Vec::new();
-            for item in items {
-                let RestoredItem {
-                    trashed,
-                    info,
-                    original,
-                } = item;
-                let parent = original.parent().expect("a validated original");
-                fs::create_dir_all(parent).at(parent)?;
-                let directory = trashed.is_dir();
-                let name = original.file_name().expect("a validated original");
-                let restored_to = unique_name(
-                    parent,
-                    name,
-                    if directory { Claim::Dir } else { Claim::File },
-                )
-                .at(parent)?;
-                fs::rename(&trashed, &restored_to).at(&trashed)?;
-                let _ = fs::remove_file(&info);
-                restored.push(restored_to);
-            }
-            restored
-        }
+        PrivilegedRequest::Restore { items } => restore(items, caller, cancel)?,
         PrivilegedRequest::Chmod { paths, mode } => {
             for path in &paths {
                 fs::set_permissions(path, Permissions::from_mode(mode)).at(path)?;
@@ -161,25 +139,10 @@ fn perform(
         }
         PrivilegedRequest::Tag { paths, tag, add } => {
             for path in &paths {
-                let result = match add {
+                match add {
                     true => add_tag(path, &tag),
                     false => remove_tag(path, &tag),
-                };
-                result.map_err(|error| {
-                    let message = error.to_string();
-                    match error {
-                        TagError::Io { path, source } => HelperFailure {
-                            path,
-                            errno: source.raw_os_error(),
-                            message,
-                        },
-                        TagError::Unsupported(path) => HelperFailure {
-                            path,
-                            errno: None,
-                            message,
-                        },
-                    }
-                })?;
+                }?;
             }
             paths
         }
@@ -273,7 +236,11 @@ fn placed(undo: Option<Reversible>) -> Vec<PathBuf> {
 
 /// Gives `path` and everything below it to the caller when it landed in
 /// one of the caller's folders.
-fn adopt(caller: Caller, path: &Path, cancel: &CancellationToken) -> Result<(), JobError> {
+pub(super) fn adopt(
+    caller: Caller,
+    path: &Path,
+    cancel: &CancellationToken,
+) -> Result<(), JobError> {
     let Some((uid, gid)) = path.parent().and_then(|dir| caller.adopter(dir)) else {
         return Ok(());
     };
@@ -295,7 +262,10 @@ mod tests {
     use rustix::process::{getgid, getuid};
 
     use super::*;
-    use crate::{privileged::frame::read_frame, tags::read_tags};
+    use crate::{
+        privileged::{frame::read_frame, request::RestoredItem},
+        tags::read_tags,
+    };
 
     fn run(request: PrivilegedRequest) -> (bool, Vec<HelperFrame>) {
         let mut output = Vec::new();
@@ -379,8 +349,11 @@ mod tests {
             add: true,
         });
         assert!(completed);
-        assert_eq!(completed_paths(&frames), [file.clone()]);
-        assert_eq!(read_tags(&file).unwrap(), vec![compact_str::CompactString::from("Final")]);
+        assert_eq!(completed_paths(&frames), std::slice::from_ref(&file));
+        assert_eq!(
+            read_tags(&file).unwrap(),
+            vec![compact_str::CompactString::from("Final")]
+        );
 
         let (completed, _) = run(PrivilegedRequest::Tag {
             paths: vec![file.clone()],
