@@ -10,7 +10,6 @@ use std::sync::Arc;
 use compact_str::CompactString;
 use crownos_files_devices::{privileged::ListedEntry, tags::SearchQuery};
 use crownui::prelude::Runtime;
-use rustix::io::Errno;
 
 use crate::{
     app::{editing::start_rename, privilege::offer_elevated_listing, tagging::tagged_names},
@@ -39,13 +38,7 @@ pub fn apply_ops(runtime: &mut Runtime, store: Store, ops: Vec<FilesOp>) {
     let mut changed = false;
     let mut relisted = false;
     for op in FilesOp::merge(ops) {
-        let denied = matches!(
-            &op,
-            FilesOp::Fail {
-                error: Errno::ACCESS | Errno::PERM,
-                ..
-            }
-        );
+        let denied = op.is_permission_denied();
         if *op.dir() == current {
             let sized = matches!(op, FilesOp::Size { .. });
             let applied = store.folder.update(runtime, |folder| {
