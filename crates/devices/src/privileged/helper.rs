@@ -98,11 +98,10 @@ fn perform(
     cancel: &CancellationToken,
     output: &mut impl Write,
 ) -> Result<HelperOutcome, HelperFailure> {
-    if let PrivilegedRequest::List { dir } = valid.request() {
-        return list(dir).map(|entries| HelperOutcome::Listed { entries });
-    }
     let paths = match valid.into_inner() {
-        PrivilegedRequest::List { .. } => unreachable!("a listing returns above"),
+        PrivilegedRequest::List { dir } => {
+            return list(&dir).map(|entries| HelperOutcome::Listed { entries });
+        }
         PrivilegedRequest::Copy {
             sources,
             destination,
