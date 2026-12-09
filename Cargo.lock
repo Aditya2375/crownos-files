@@ -636,7 +636,6 @@ dependencies = [
  "crowntest",
  "crownui",
  "impeller",
- "input",
  "insta",
  "resvg",
  "rustix",
@@ -645,7 +644,6 @@ dependencies = [
  "tikv-jemallocator",
  "tokio",
  "tokio-util",
- "windowing",
 ]
 
 [[package]]
@@ -3362,7 +3360,6 @@ dependencies = [
  "blinc_icons",
  "crownconfig",
  "geometry",
- "gesture",
  "graphics",
  "input",
  "layouting",

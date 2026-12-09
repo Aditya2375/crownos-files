@@ -5,12 +5,12 @@ use std::path::Path;
 
 use crowntest::{Role, name, role, text};
 use crownui::{
-    ext::Modifiers,
+    ext::{
+        AxisSource, Modifiers, PointerButton, PointerEvent, WheelDelta, WheelEvent, WindowEvent,
+    },
     kit::{Theme, provide_theme},
     prelude::{Point, Vector, component},
 };
-use input::{AxisSource, PointerButton, PointerEvent, WheelDelta, WheelEvent};
-use windowing::WindowEvent;
 
 use super::window::{CTRL, HEIGHT, LISTED, SHIFT, WIDTH, window, window_with};
 use crate::{

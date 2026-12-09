@@ -3,13 +3,13 @@
 
 use crownconfig::ViewMode;
 use crownui::{
+    ext::PointerButton,
     kit::{SwipeDirection, TEXT_SIZE, swipe_navigation, use_theme},
     prelude::{
         Cx, Listeners, Point, Role, Runtime, Semantic, Styled, View, bind, keyed, text, vstack,
         zstack,
     },
 };
-use input::PointerButton;
 
 use crate::{
     app::{
@@ -115,12 +115,8 @@ pub fn file_area(cx: &mut Cx, store: Store) -> impl View + use<> {
     });
     let area = swipe_navigation(
         area,
-        bind(move |runtime: &mut Runtime| {
-            store.navigation.get(runtime).can_go_back
-        }),
-        bind(move |runtime: &mut Runtime| {
-            store.navigation.get(runtime).can_go_forward
-        }),
+        bind(move |runtime: &mut Runtime| store.navigation.get(runtime).can_go_back),
+        bind(move |runtime: &mut Runtime| store.navigation.get(runtime).can_go_forward),
         move |cx, direction| match direction {
             SwipeDirection::Back => go_back(cx, store),
             SwipeDirection::Forward => go_forward(cx, store),
