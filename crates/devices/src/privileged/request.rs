@@ -56,6 +56,11 @@ pub enum PrivilegedRequest {
         tag: String,
         add: bool,
     },
+    /// Reads the entries of `dir`, for a folder the caller may not open.
+    List {
+        #[serde(with = "path_bytes")]
+        dir: PathBuf,
+    },
 }
 
 /// One entry of a [`PrivilegedRequest::Restore`]: what to move back, and
@@ -82,7 +87,7 @@ impl PrivilegedRequest {
             Self::Delete { .. } => Some(JobKind::Delete),
             Self::Restore { .. } => Some(JobKind::Restore),
             Self::CreateFolder { .. } | Self::Rename { .. } | Self::Chmod { .. } => None,
-            Self::Tag { .. } => None,
+            Self::List { .. } | Self::Tag { .. } => None,
         }
     }
 
@@ -96,6 +101,7 @@ impl PrivilegedRequest {
             Self::CreateFolder { parent, .. } => Some(parent),
             Self::Rename { path, .. } => Some(path),
             Self::Restore { items } => items.first().map(|item| &item.original),
+            Self::List { dir } => Some(dir),
         }
     }
 }

@@ -11,6 +11,7 @@ use crate::{
     app::{
         file_jobs::{JobCommand, JobUpdate, finish_jobs},
         fixtures::LAUNCH,
+        listing::apply_ops,
         tasks::{TaskDone, finish_tasks},
     },
     jobs::{
@@ -19,7 +20,9 @@ use crate::{
     },
     model::trash::{TrashInfo, TrashedItem},
 };
-use crownos_files_devices::privileged::PrivilegedRequest;
+use crownos_files_core::model::{files_op::FilesOp, ticket::Ticket};
+use crownos_files_devices::privileged::{ListedEntry, PrivilegedRequest};
+use rustix::io::Errno;
 
 fn events(window: &mut Window, updates: Vec<JobUpdate>) {
     window.answer(|cx, store| finish_jobs(cx, store, updates));
@@ -490,4 +493,50 @@ fn a_refused_empty_trash_stays_a_plain_error() {
     let mut window = window();
     refuse(&mut window, Job::EmptyTrash);
     assert!(!window.shows(text("You don't have permission for this")));
+}
+
+#[test]
+fn an_unreadable_folder_opens_as_administrator_and_stays_read_only() {
+    let mut window = window();
+    let home = window.answer(|cx, store| store.dir(cx));
+    window.answer(|cx, store| {
+        apply_ops(
+            cx,
+            store,
+            vec![FilesOp::Fail {
+                dir: home.clone(),
+                ticket: Ticket::next(),
+                error: Errno::ACCESS,
+            }],
+        );
+    });
+    assert!(window.shows(text("Open the folder as administrator?")));
+    window
+        .app
+        .click(role(Role::Button).name("Authenticate"))
+        .settle();
+    assert!(matches!(
+        window.job_commands().as_slice(),
+        [JobCommand::Elevate(PrivilegedRequest::List { dir })] if dir.as_os_str() == home.as_os_str()
+    ));
+    let entry = ListedEntry {
+        name: std::ffi::OsString::from("secret.txt"),
+        is_dir: false,
+        is_symlink: false,
+        size: 42,
+        modified: None,
+    };
+    events(
+        &mut window,
+        vec![JobUpdate::ElevatedListed {
+            dir: home.clone(),
+            result: Ok(vec![entry]),
+        }],
+    );
+    assert!(window.app.exists(window.entry("secret.txt")));
+    window.app.settle();
+    let segments = window.answer(|cx, store| crate::views::location_bar::segment_labels(cx, store));
+    assert!(segments.iter().any(|label| label == "administrator"));
+    window.click("secret.txt").key("Delete");
+    assert!(window.job_commands().is_empty());
 }

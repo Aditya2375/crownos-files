@@ -26,6 +26,7 @@ pub mod pinning;
 pub mod privilege;
 pub mod properties;
 pub mod quick_look;
+pub mod read_only;
 pub mod root;
 pub mod search;
 pub mod selection;

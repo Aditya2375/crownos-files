@@ -16,7 +16,10 @@ use crownos_files_devices::tags::{SearchQuery, TagError, Tags, add_tag, read_tag
 use crownui::prelude::{Cx, Runtime, Signal, Store as Cell};
 
 use crate::{
-    app::{listing::reorder, tasks::Task, virtual_folder::VirtualFolder},
+    app::{
+        read_only::refuse_changes,
+        {listing::reorder, tasks::Task, virtual_folder::VirtualFolder},
+    },
     model::{entry::Entry, folder::Folder},
     state::Store,
     util::hash::{FastHashMap, FastHashSet},
@@ -287,7 +290,8 @@ pub fn toggle_selection_tag(cx: &mut Cx, store: Store, tag: &str) {
             .map(|entry| (entry.name.clone(), entry.path_in(&dir)))
             .collect()
     });
-    if entries.is_empty() || VirtualFolder::of(&dir).is_some() {
+    if entries.is_empty() || VirtualFolder::of(&dir).is_some() || refuse_changes(cx, store, &[&dir])
+    {
         return;
     }
     store.run(
