@@ -7,6 +7,7 @@ mod opening;
 mod properties;
 mod search;
 mod send_to;
+mod sidebars;
 mod status_bar;
 mod storage;
 mod tags;

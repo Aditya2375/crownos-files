@@ -61,6 +61,10 @@ pub struct Store {
     pub list_zoom: Signal<Zoom>,
     /// A zoom step waits for the view to lay out, to bring the cursor back into view.
     pub zoomed: Cell<bool>,
+    /// The Details inspector is open.
+    pub details_visible: Signal<bool>,
+    /// The left sidebar shows only icons.
+    pub sidebar_compact: Signal<bool>,
     pub show_hidden: Signal<bool>,
     pub sort: Signal<SortOrder>,
     pub query: Signal<String>,
@@ -128,6 +132,8 @@ impl Store {
             grid_zoom: cx.signal(Zoom::nearest(files.grid_zoom)),
             list_zoom: cx.signal(Zoom::nearest(files.list_zoom)),
             zoomed: cx.store(false),
+            details_visible: cx.signal(files.details_visible),
+            sidebar_compact: cx.signal(files.sidebar_compact),
             show_hidden: cx.signal(files.show_hidden),
             sort: cx.signal(sort),
             query: cx.signal(String::new()),
