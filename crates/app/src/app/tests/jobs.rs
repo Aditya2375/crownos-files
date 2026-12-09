@@ -459,6 +459,33 @@ fn a_refused_trash_offers_to_delete_permanently_as_administrator() {
 }
 
 #[test]
+fn a_refused_restore_runs_as_root_and_moves_the_entry_back() {
+    let mut window = window();
+    let photo = window.dir("Downloads").join("photo.jpg");
+    let trash = window.home.path().join("Trash");
+    let item = TrashedItem {
+        trash: trash.clone().into(),
+        name: "photo.jpg".into(),
+        info: TrashInfo {
+            original: photo.clone(),
+            deleted_at: None,
+        },
+        is_dir: false,
+        size: None,
+    };
+    refuse(&mut window, Job::Restore(vec![item]));
+    authenticate(&mut window);
+    assert!(matches!(
+        window.job_commands().as_slice(),
+        [JobCommand::Elevate(PrivilegedRequest::Restore { items })]
+            if items.len() == 1
+                && items[0].trashed == trash.join("files/photo.jpg")
+                && items[0].info == trash.join("info/photo.jpg.trashinfo")
+                && items[0].original == photo
+    ));
+}
+
+#[test]
 fn a_refused_empty_trash_stays_a_plain_error() {
     let mut window = window();
     refuse(&mut window, Job::EmptyTrash);
