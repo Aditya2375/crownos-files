@@ -321,8 +321,16 @@ mod tests {
         (temp, file)
     }
 
+    /// Root may write anywhere, so the permission tests have nothing to show there.
+    fn running_as_root() -> bool {
+        rustix::process::geteuid().is_root()
+    }
+
     #[tokio::test]
     async fn a_rename_without_permission_comes_back_as_the_request_to_run_as_root() {
+        if running_as_root() {
+            return;
+        }
         let (temp, file) = locked();
         let done = perform(Task::Rename {
             path: file.clone(),
@@ -339,6 +347,9 @@ mod tests {
 
     #[tokio::test]
     async fn a_new_folder_without_permission_comes_back_as_the_request_to_run_as_root() {
+        if running_as_root() {
+            return;
+        }
         let (temp, _) = locked();
         let done = perform(Task::CreateFolder {
             dir: temp.path().to_path_buf(),
